@@ -221,3 +221,64 @@ def test_radial_label():
     assert arcs(f"a.radialLabel({{start: 0, end: 1}}, {json.dumps({**ring, 'width': 40})})") is None
     assert arcs(f"a.radialLabel({{start: 0, end: 0.1}}, {json.dumps({**ring, 'width': 10})})") is None
 
+
+# --- Rose -----------------------------------------------------------------------
+
+
+def test_rose_radius():
+    # From the hole at r0 to R, so that the area filled is in proportion
+    radii = arcs("[0, 25, 100, 400].map((v) => a.roseRadius(v, 100, 0, 120))")
+    assert radii == [0, 60, 120, 120]
+    r0, R = 6, 120
+    values = arcs(f"[0, 25, 100].map((v) => a.roseRadius(v, 100, {r0}, {R}))")
+    assert values[0] == r0 and values[2] == R
+    area = lambda r: r * r - r0 * r0  # noqa: E731
+    assert area(values[1]) == pytest.approx(area(R) / 4)
+    assert arcs("a.roseRadius(-3, 100, 6, 120)") == 6
+
+
+def test_ring_values():
+    assert arcs("a.ringValues(330)") == [100, 200, 300]
+    assert arcs("a.ringValues(100)") == [25, 50, 75]
+    assert arcs("a.ringValues(7)") == [2, 4, 6]
+    assert arcs("a.ringValues(0.9)") == [0.25, 0.5, 0.75]
+    assert arcs("a.ringValues(0)") == []
+    for top in (1, 3, 9.5, 12, 999, 1234567):
+        rings = arcs(f"a.ringValues({top})")
+        assert len(rings) == 3 and rings[2] <= top
+
+
+def test_outside_label_anchors():
+    places = arcs("[0, Math.PI / 2, Math.PI, 1.5 * Math.PI].map((angle) => a.outsideLabel(angle, 100))")
+    assert [p["anchor"] for p in places] == ["middle", "start", "middle", "end"]
+    assert places[0]["y"] < -100 and places[2]["y"] > 100
+    assert places[1]["x"] == pytest.approx(106)
+
+
+def test_rose_layout():
+    box = arcs("a.roseLayout(640, 340, { labelWidth: 24, caption: 22, maxRadius: 190 })")
+    assert box["svgHeight"] == 318
+    assert box["radius"] == 318 / 2 - 22
+    assert box["cx"] == 320
+    thumb = arcs("a.roseLayout(208, 112, { thumbnail: true })")
+    assert thumb == {"svgWidth": 208, "svgHeight": 112, "cx": 104, "cy": 56, "radius": 50}
+
+
+ROSE = ARCS.parent / "rose.js"
+
+
+def test_cycle_steps():
+    script = f"""
+    const r = await import({json.dumps(ROSE.as_uri())});
+    console.log(JSON.stringify(["month", "weekday", "hour"].map((c) => r.cycleSteps(c))
+      .concat([r.cycleSteps("month", true)])));
+    """
+    result = subprocess.run(
+        ["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True
+    )
+    months, weekdays, hours, narrow = json.loads(result.stdout)
+    assert [m["key"] for m in months] == list(range(1, 13))
+    assert months[0]["label"] == "Jan" and narrow[0]["label"] == "J"
+    assert weekdays[0] == {"key": 0, "name": "Monday", "label": "Mon"}
+    assert [h["label"] for h in hours if h["label"]] == ["00", "03", "06", "09", "12", "15", "18", "21"]
+    assert hours[23]["name"] == "23:00 to 00:00"

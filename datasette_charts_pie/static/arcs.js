@@ -275,3 +275,60 @@ export function radialLabel({ start, end }, { inner, outer, width, height = 12, 
   return { x, y, rotate };
 }
 
+// --- Rose ---------------------------------------------------------------------
+
+// The rose's center hole, as a share of its radius
+export const ROSE_HOLE = 0.06;
+
+// The radius of a rose wedge, so that the area it fills, between the hole
+// r0 and its edge, is in proportion to its value: 0 is r0 and max is R
+export function roseRadius(value, max, r0, R) {
+  if (!(max > 0) || !(value > 0)) return r0;
+  const share = Math.min(1, value / max);
+  return Math.sqrt(r0 * r0 + (R * R - r0 * r0) * share);
+}
+
+// Three round values for the rose's rings, all at or below max: the
+// largest step from 1, 2, 2.5 and 5 times a power of ten that fits three
+// times. Returns [] for a max that is not above zero.
+export function ringValues(max) {
+  if (!(max > 0) || !Number.isFinite(max)) return [];
+  const target = max / 3;
+  let power = 10 ** Math.floor(Math.log10(target));
+  let step = power;
+  for (const m of [1, 2, 2.5, 5, 10]) {
+    if (m * power <= target * (1 + 1e-9)) step = m * power;
+  }
+  // Round away floating point dust, such as 0.30000000000000004
+  const clean = (v) => Number(v.toPrecision(12));
+  return [1, 2, 3].map((n) => clean(n * step));
+}
+
+// Where a label outside a circle goes: its anchor point and alignment, so
+// that it sits clear of the circle at every angle
+export function outsideLabel(angle, radius, { gap = 6, height = 12 } = {}) {
+  const sin = Math.sin(angle);
+  const cos = Math.cos(angle);
+  // Near 12 and 6 o'clock the text's height, not its width, faces the circle
+  const [x, y] = polar(angle, radius + gap + (Math.abs(cos) * height) / 2);
+  const anchor = sin > 0.2 ? "start" : sin < -0.2 ? "end" : "middle";
+  return { x, y, anchor };
+}
+
+// Where a rose goes: a circle with room for its labels outside it, and a
+// caption under it. Returns {svgWidth, svgHeight, cx, cy, radius}.
+export function roseLayout(
+  width,
+  height,
+  { thumbnail = false, labelWidth = 0, labelHeight = 12, caption = 0, maxRadius = Infinity } = {}
+) {
+  if (thumbnail) {
+    const radius = Math.max(1, Math.min(width, height) / 2 - THUMBNAIL_PAD);
+    return { svgWidth: width, svgHeight: height, cx: width / 2, cy: height / 2, radius };
+  }
+  const padX = Math.ceil(labelWidth) + 10;
+  const padY = labelHeight + 10;
+  const svgHeight = Math.max(40, height - caption);
+  const radius = Math.max(20, Math.min(width / 2 - padX, svgHeight / 2 - padY, maxRadius));
+  return { svgWidth: width, svgHeight, cx: width / 2, cy: svgHeight / 2, radius };
+}

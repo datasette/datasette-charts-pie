@@ -1,3 +1,4 @@
+import datetime
 import json
 import sqlite3
 import urllib.parse
@@ -18,6 +19,27 @@ PLACES = [
     ("Peru", "Lima", 2),
     (None, "Nowhere", 1),
 ]  # fmt: skip
+# 300 events, 29 hours and 17 minutes apart from the start of 2024, so they
+# land on every month, weekday and hour
+EVENTS_START = datetime.datetime(2024, 1, 1, 0, 30)
+EVENTS_STEP = datetime.timedelta(hours=29, minutes=17)
+EVENTS = 300
+# Tables of times over a span of days, some of them dates with no time
+SPANS = {
+    "span_3_years": (3 * 365, False),
+    "span_3_months": (91, True),
+    "span_10_days": (10, False),
+    "span_10_dates": (10, True),
+    "span_6_days": (6, False),
+}
+
+
+def event_times():
+    return [EVENTS_START + i * EVENTS_STEP for i in range(EVENTS)]
+
+
+def unix(moment):
+    return int(moment.replace(tzinfo=datetime.timezone.utc).timestamp())
 
 
 def build_database(path):
@@ -40,6 +62,10 @@ def build_database(path):
             uniform text
         );
         create table places (id integer primary key, country text, city text);
+        create table events (
+            id integer primary key, at_text text, on_date text, seen_at integer,
+            ms_time integer, year integer, temp real, note text
+        );
         """)
     conn.executemany("insert into countries values (?, ?)", COUNTRIES)
     plants = []
@@ -82,6 +108,39 @@ def build_database(path):
         "insert into places (country, city) values (?, ?)",
         [(country, city) for country, city, n in PLACES for _ in range(n)],
     )
+    events = []
+    for i, moment in enumerate(event_times()):
+        events.append(
+            (
+                moment.isoformat(sep=" "),
+                moment.date().isoformat(),
+                unix(moment),
+                unix(moment) * 1000,
+                2000 + i % 20,
+                # Colder in winter: below zero in January and February
+                -5.0 if moment.month <= 2 else float(moment.month),
+                f"note {i % 30}",
+            )
+        )
+    conn.executemany(
+        "insert into events (at_text, on_date, seen_at, ms_time, year, temp, note)"
+        " values (?, ?, ?, ?, ?, ?, ?)",
+        events,
+    )
+    # A value SQLite cannot read as a time
+    conn.execute("insert into events (at_text, temp) values ('soon', 1.0)")
+    # A table for each span of time, of 100 values from the first to the last
+    start = datetime.datetime(2023, 1, 1, 9, 0)
+    for table, (days, dates_only) in SPANS.items():
+        conn.execute(f"create table {table} (id integer primary key, at text)")
+        moments = [start + datetime.timedelta(days=days * i / 99) for i in range(100)]
+        conn.executemany(
+            f"insert into {table} (at) values (?)",
+            [
+                (m.date().isoformat() if dates_only else m.isoformat(sep=" "),)
+                for m in moments
+            ],
+        )
     conn.commit()
     conn.close()
 

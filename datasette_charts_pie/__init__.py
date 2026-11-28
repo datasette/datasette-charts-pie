@@ -4,11 +4,12 @@ from datasette import hookimpl
 
 from .base import PLUGIN_NAME, configured
 from .pie import DonutChart, PieChart
+from .rose import RoseChart
 from .sunburst import SunburstChart
 
-CHART_TYPES = [PieChart, DonutChart, SunburstChart]
+CHART_TYPES = [PieChart, DonutChart, SunburstChart, RoseChart]
 
-__all__ = ["CHART_TYPES", "DonutChart", "PieChart", "SunburstChart"]
+__all__ = ["CHART_TYPES", "DonutChart", "PieChart", "RoseChart", "SunburstChart"]
 
 
 @hookimpl

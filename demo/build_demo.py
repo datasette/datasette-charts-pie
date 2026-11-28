@@ -18,7 +18,7 @@ Tables:
 - ledger: 1,200 entries whose amounts total below zero for some kinds
 - readings: hourly temperatures over 10 days, some below zero, with
   read_at as Unix seconds
-- sessions: 2,500 app sessions over three months, started_ms in Unix
+- sessions: 2,500 app sessions over three months, started_time in Unix
   milliseconds
 """
 
@@ -125,7 +125,7 @@ def build(path=PATH):
         );
         create table ledger (id integer primary key, posted_on text, kind text, amount real);
         create table readings (id integer primary key, read_at integer, temp_c real);
-        create table sessions (id integer primary key, started_ms integer, platform text, minutes real);
+        create table sessions (id integer primary key, started_time integer, platform text, minutes real);
         """)
     conn.executemany("insert into channels values (?, ?)", [(i, name) for i, name, _ in CHANNELS])
 
