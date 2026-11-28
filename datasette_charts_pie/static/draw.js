@@ -21,9 +21,141 @@ export function htmlEl(tag, style = {}, text) {
   return el;
 }
 
-// A native tooltip: one line for each item
-export function tooltip(parent, lines) {
-  parent.append(svgEl("title", {}, lines.filter((line) => line !== "" && line !== null).join("\n")));
+// --- Tooltips -----------------------------------------------------------------
+
+// A tooltip for a region of the chart, `lines` of text with the name first,
+// shown at once beside the pointer and styled like the tips on core's Plot
+// charts. A native <title> waits a second and never shows on touch, so on
+// touch a tap shows the tip and a tap anywhere else hides it. The region
+// gets the same text as its aria-label. `highlight` marks the hovered
+// region: "outline" strokes it, "shade" tints it (for transparent targets).
+export function tooltip(el, ctx, path, lines, { highlight = "outline" } = {}) {
+  const text = lines.filter((line) => line !== "" && line !== null && line !== undefined).map(String);
+  path.setAttribute("role", "img");
+  path.setAttribute("aria-label", text.join(", "));
+  const show = (event) => {
+    const state = tipState(el, ctx);
+    if (state.region !== path) {
+      unmark(state);
+      state.region = path;
+      state.highlight = highlight;
+      state.outline = mark(path, ctx.theme, highlight);
+      state.tip.replaceChildren(
+        ...text.map((line, i) => htmlEl("div", i ? {} : { fontWeight: "600" }, line))
+      );
+      state.tip.style.display = "block";
+    }
+    place(state.tip, el, event);
+  };
+  const hide = () => {
+    const state = tips.get(el);
+    if (state && state.region === path) hideTip(state);
+  };
+  path.addEventListener("pointerenter", (event) => event.pointerType !== "touch" && show(event));
+  path.addEventListener("pointermove", (event) => event.pointerType !== "touch" && show(event));
+  path.addEventListener("pointerleave", (event) => event.pointerType !== "touch" && hide());
+  path.addEventListener("pointerdown", (event) => event.pointerType === "touch" && show(event));
+  regions.add(path);
+}
+
+// Each chart container has one tip, made when first needed. A new drawing
+// replaces the container's contents, the old tip with them.
+const tips = new WeakMap();
+const regions = new WeakSet();
+
+function tipState(el, ctx) {
+  let state = tips.get(el);
+  if (state && state.tip.isConnected) return state;
+  const { theme } = ctx;
+  // As core's Plot tips look: the page's surface, a thin border in the
+  // chart's text color, square corners, a soft shadow and the chart's 12px
+  const tip = htmlEl("div", {
+    position: "absolute",
+    left: "0",
+    top: "0",
+    zIndex: "10",
+    display: "none",
+    pointerEvents: "none",
+    boxSizing: "border-box",
+    maxWidth: "280px",
+    padding: "6px 8px",
+    background: theme.surface,
+    color: theme.ink,
+    border: `1px solid ${theme.ink2}`,
+    boxShadow: "0 3px 4px rgba(0, 0, 0, 0.2)",
+    font: `12px/1.3 ${fontFamily(el)}`,
+    fontVariantNumeric: "tabular-nums",
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+  });
+  tip.className = "dcp-tip";
+  tip.setAttribute("aria-hidden", "true");
+  // The tip is placed within the container, so the container is its frame
+  if (getComputedStyle(el).position === "static") el.style.position = "relative";
+  el.append(tip);
+  state = { tip, region: null };
+  tips.set(el, state);
+  // A tap outside every region hides the tip; the listener goes with the tip
+  const away = (event) => {
+    if (!tip.isConnected) return document.removeEventListener("pointerdown", away, true);
+    if (event.pointerType === "touch" && !regions.has(event.target)) hideTip(state);
+  };
+  document.addEventListener("pointerdown", away, true);
+  return state;
+}
+
+function hideTip(state) {
+  unmark(state);
+  state.region = null;
+  state.tip.style.display = "none";
+}
+
+function mark(path, theme, highlight) {
+  if (highlight === "shade") {
+    path.setAttribute("fill", theme.ink);
+    path.setAttribute("fill-opacity", 0.07);
+    return null;
+  }
+  // A copy of the outline, last in the group so that the neighbours do not
+  // cover it. Moving the region itself to the end instead would lose its
+  // pointerleave in Chrome.
+  const outline = svgEl("path", {
+    d: path.getAttribute("d"),
+    fill: "none",
+    stroke: theme.ink2,
+    "stroke-width": 1.5,
+    "pointer-events": "none",
+  });
+  path.parentNode.append(outline);
+  return outline;
+}
+
+function unmark(state) {
+  const path = state.region;
+  if (!path) return;
+  if (state.outline) state.outline.remove();
+  state.outline = null;
+  if (state.highlight === "shade") {
+    path.removeAttribute("fill");
+    path.removeAttribute("fill-opacity");
+  }
+}
+
+// Above the pointer, or below it where there is no room above, and moved
+// in from the sides so that it stays inside the container
+function place(tip, el, event) {
+  const GAP = 12;
+  const box = el.getBoundingClientRect();
+  const x = event.clientX - box.left - el.clientLeft;
+  const y = event.clientY - box.top - el.clientTop;
+  const width = tip.offsetWidth;
+  const height = tip.offsetHeight;
+  const left = Math.max(0, Math.min(x - width / 2, el.clientWidth - width));
+  let top = y - GAP - height;
+  if (top < 0) top = y + GAP;
+  top = Math.max(0, Math.min(top, el.clientHeight - height));
+  tip.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
 }
 
 // --- Colors -------------------------------------------------------------------

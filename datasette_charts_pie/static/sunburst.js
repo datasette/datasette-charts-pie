@@ -71,7 +71,8 @@ export function render(el, ctx) {
     width: box.svgWidth,
     height: box.svgHeight,
     viewBox: `0 0 ${box.svgWidth} ${box.svgHeight}`,
-    role: "img",
+    // Its arcs are labelled for screen readers, so it is not one image
+    role: thumbnail ? "img" : "figure",
     "aria-label": `${title}. Largest: ${largest.name}, ${shareText(largest.share)}.`,
     "font-size": 12,
     style: `display: block; overflow: visible; flex: none; font-family: inherit; color: ${theme.ink2}`,
@@ -91,7 +92,7 @@ export function render(el, ctx) {
       d: innerArc({ startAngle: parent.start, endAngle: parent.end }),
       fill: parent.color,
     });
-    if (!thumbnail) tooltip(path, [parent.name, fmt(parent.value), shareText(parent.share)]);
+    if (!thumbnail) tooltip(el, ctx, path, [parent.name, fmt(parent.value), shareText(parent.share)]);
     wedges.append(path);
     for (const child of parent.children) {
       const childPath = svgEl("path", {
@@ -108,7 +109,7 @@ export function render(el, ctx) {
               `${shareText(child.share)} of the whole`,
               `${shareText(child.shareOfParent)} of ${parent.name}`,
             ];
-        tooltip(childPath, lines);
+        tooltip(el, ctx, childPath, lines);
       }
       wedges.append(childPath);
     }

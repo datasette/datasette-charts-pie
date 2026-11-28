@@ -72,7 +72,8 @@ export function render(el, ctx) {
     width: box.svgWidth,
     height: box.svgHeight,
     viewBox: `0 0 ${box.svgWidth} ${box.svgHeight}`,
-    role: "img",
+    // Its slices are labelled for screen readers, so it is not one image
+    role: thumbnail ? "img" : "figure",
     "aria-label": `${title}. Largest: ${largest.name}, ${shareText(largest.share)}.`,
     "font-size": 12,
     style: `display: block; overflow: visible; flex: none; font-family: inherit; color: ${theme.ink2}`,
@@ -88,7 +89,7 @@ export function render(el, ctx) {
   });
   for (const slice of slices) {
     const path = svgEl("path", { d: arc({ startAngle: slice.start, endAngle: slice.end }), fill: slice.color });
-    if (!thumbnail) tooltip(path, [slice.name, fmt(slice.value), shareText(slice.share)]);
+    if (!thumbnail) tooltip(el, ctx, path, [slice.name, fmt(slice.value), shareText(slice.share)]);
     wedges.append(path);
   }
   g.append(wedges);

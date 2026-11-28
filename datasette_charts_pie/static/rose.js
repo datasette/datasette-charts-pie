@@ -63,7 +63,8 @@ export function render(el, ctx) {
     width: box.svgWidth,
     height: box.svgHeight,
     viewBox: `0 0 ${box.svgWidth} ${box.svgHeight}`,
-    role: "img",
+    // Its steps are labelled for screen readers, so it is not one image
+    role: thumbnail ? "img" : "figure",
     "aria-label": `${title}. Highest: ${highest.name}, ${fmt(highest.value)}.`,
     "font-size": 12,
     style: `display: block; overflow: visible; font-family: inherit; color: ${theme.ink2}`,
@@ -99,7 +100,7 @@ export function render(el, ctx) {
       const path = svgEl("path", {
         d: arc({ innerRadius: 0, outerRadius: R, startAngle: i * angle, endAngle: (i + 1) * angle }),
       });
-      tooltip(path, [step.name, step.value === null ? "No rows" : fmt(step.value)]);
+      tooltip(el, ctx, path, [step.name, step.value === null ? "No rows" : fmt(step.value)], { highlight: "shade" });
       targets.append(path);
     });
     g.append(targets);
