@@ -7,26 +7,22 @@
 
 Pie, donut, sunburst and rose charts for [datasette-charts](https://github.com/datasette/datasette-charts).
 
-datasette-charts leaves these chart types out on purpose: a bar chart of the same data is nearly always easier to read. This plugin draws them as honestly as the form allows, for the times someone wants one. Slices always add up to the whole, areas are in proportion to values, and a chart that cannot be drawn honestly shows a message instead. Its suggestions always rank below core's chart of the same columns.
-
 ## Installation
 
 Install this plugin in the same environment as Datasette and datasette-charts.
 ```bash
 datasette install datasette-charts-pie
 ```
-The chart types register through datasette-charts' `register_chart_types` hook. They can be picked in the chart builder like any other type, linked to with `#chart=`, embedded and used by Datasette Agent.
-
 ## Chart types
 
 | Type | Shows | Suggested when |
 |------|-------|----------------|
 | `pie` | Each value of a category as a share of the whole: the top slices plus "Other" | A category with 3 to 6 values, none of them too dominant or too rare. Always ranked below the bar chart of the same column |
-| `donut` | The same, with the total in the hole | Never: build it by hand |
-| `sunburst` | Two categories as two rings: each inner slice broken down by a second column | Never in this version |
+| `donut` | The same, with the total in the hole | Not suggested |
+| `sunburst` | Two categories as two rings: each inner slice broken down by a second column | Not suggested |
 | `rose` | A count or an aggregate around a cycle: month of the year, day of the week or hour of the day | A date column that spans at least 2 years (months), 8 weeks (weekdays) or 7 days (hours, not for dates with no time of day) |
 
-Each chart compiles to one SQL query that does all the counting and returns at most a few dozen rows, like the built-in types. They use core's theme, colors, number formats and category names, so they match the built-in charts in light and dark mode. All four take `text` annotations only, since they have no straight axis for lines, ranges or callouts.
+All of these chart types can be constructed by hand in the chart builder. Pie and Rose charts will be suggested if the data matches the above criteria.
 
 ### `pie` and `donut`
 
@@ -96,29 +92,6 @@ Each chart compiles to one SQL query that does all the counting and returns at m
 - `cycle`: `month` (the default), `weekday` (Monday first) or `hour`. A column of dates has no hours, and a column of years has none of these, so those are errors.
 - `y`: optional, a count of rows (the default) or any aggregate of a column: `sum`, `avg`, `min`, `max` or `count_distinct`. A rose shows magnitude, not shares, so an average for each month is fine. A chart with any value below zero shows a message instead.
 - Every step of the cycle gets a wedge of the same angle, so a month with no rows is an empty wedge. A wedge's radius grows with the square root of its value, so the area it fills is in proportion to it.
-
-## Suggestions
-
-Only `pie` and `rose` are suggested, and both score in the "plausible but unremarkable" band of core's rubric, below the bar and line charts of the same columns. The other two are only built by hand:
-
-- `donut` would duplicate the pie: the same columns would show up twice in the row of suggestions.
-- `sunburst` is only worth suggesting when the outer column nests inside the inner one, such as city inside country, where each city belongs to one country. For two unrelated columns, such as country and payment method, every inner slice gets the same breakdown, and a stacked bar chart shows that better. Suggestions are worked out from a profile of each column on its own, which cannot tell the two cases apart.
-
-To turn suggestions off, so that these charts are only built by hand:
-
-```yaml
-plugins:
-  datasette-charts-pie:
-    suggest: false
-```
-
-This is the only setting.
-
-## When a bar chart is the better choice
-
-Most of the time. People compare lengths along a common baseline much more accurately than angles or areas, so a bar chart shows which of two similar values is bigger, and by how much, where a pie does not. A bar chart can also show more than eight values, values that are not parts of a whole (averages, counts of distinct values), and negative values.
-
-A pie or donut is worth it when the point is the part-to-whole relationship itself, such as "most orders are delivered", and there are only a handful of slices. A rose is worth it when the cycle wrapping round matters, such as December running into January or late night into early morning; otherwise a bar chart of the same months or hours is easier to read.
 
 ## Development
 
