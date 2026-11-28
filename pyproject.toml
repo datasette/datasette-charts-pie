@@ -1,6 +1,6 @@
 [project]
 name = "datasette-charts-pie"
-version = "0.1"
+version = "0.1a0"
 description = "Pie, donut, sunburst and rose charts for datasette-charts"
 readme = "README.md"
 authors = [{name = "Datasette"}]
@@ -10,7 +10,8 @@ classifiers=[
 ]
 requires-python = ">=3.11"
 dependencies = [
-    "datasette"
+    "datasette>=1.0a44",
+    "datasette-charts",
 ]
 
 [dependency-groups]
@@ -37,6 +38,12 @@ charts_pie = "datasette_charts_pie"
 asyncio_mode = "strict"
 asyncio_default_fixture_loop_scope = "function"
 
+[tool.setuptools.packages.find]
+include = ["datasette_charts_pie*"]
+
 [tool.setuptools.package-data]
 datasette_charts_pie = ["static/*"]
 
+
+[tool.uv.sources]
+datasette-charts = { path = "../datasette-charts", editable = true }
