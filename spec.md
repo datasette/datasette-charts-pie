@@ -78,7 +78,7 @@ datasette-charts-pie/
 ```
 
 - Created from the `simonw/datasette-plugin` cookiecutter with a static directory.
-- Dependency: `datasette-charts>=0.4a0`. That release has `SOURCE_CTE` and `ctx.helpers`, which 0.3a0 does not.
+- Dependency: `datasette-charts`, unpinned until a release with `SOURCE_CTE` and `ctx.helpers` is out (0.3a0 has neither). In development it comes from a checkout at `../datasette-charts`, through `[tool.uv.sources]`.
 - Renderer URLs are `/-/static-plugins/datasette-charts-pie/pie.js` and so on. The renderers import `arcs.js` and `draw.js` with relative imports, which resolve against the same directory.
 
 ## 5. Registration and configuration
@@ -223,23 +223,29 @@ The default `validate()` is enough. Nothing extra is rejected: an oversized `lim
 ```sql
 with _chart_source as (...),
 _chart_base as (select "primary_fuel" as k, "capacity_mw" as v from _chart_source),
-_chart_grouped as (select k as key, sum(v) as value from _chart_base group by 1),
+_chart_grouped as (
+  select k as key, sum(case when typeof(v) in ('integer', 'real') then v end) as value
+  from _chart_base group by 1
+),
 _chart_ranked as (
   select key, value, row_number() over (order by value desc, key) as rn
   from _chart_grouped where value > 0
-)
-select key, is_other, value,
-  (select count(*) from _chart_grouped where value < 0) as negative
-from (
+),
+_chart_negative as (select count(*) as negative from _chart_grouped where value < 0)
+select t.key as key, t.is_other as is_other, t.value as value, n.negative as negative
+from _chart_negative n left join (
   select case when rn <= :chart_limit then key end as key,
     max(rn > :chart_limit) as is_other, sum(value) as value
   from _chart_ranked group by min(rn, :chart_limit + 1)
-) t
-order by is_other, value desc, key
+) t on 1
+where t.is_other is not null or n.negative > 0
+order by t.is_other, t.value desc, t.key
 limit :chart_limit + 1
 ```
 
 - This is core's bar chart query with three changes: "Other" is always on, groups at or below zero are left out of the ranking, and `negative` reports how many groups were below zero.
+- `negative` comes from a one-row CTE joined to the slices, so that when every group is below zero the query still returns one row, `[null, null, null, N]`, and the renderer can say why. With no rows at all it returns nothing.
+- As in core, `sum` only adds up numbers: text in a numeric column is ignored.
 - With `"sort": "key"` the last `order by` is `is_other, key`.
 - For a count, `value` is `count(*)` and `_chart_base.v` is `null`.
 - Parameters: the source's own, plus `chart_limit`.
@@ -507,8 +513,8 @@ They are raised as core's `SpecError`, which its endpoints turn into a 400 respo
 
 A candidate for a column when all of these hold:
 
-- it has the role `category` (as its role or a secondary one)
-- `distinct_count` is from 2 to 6
+- it is one that core's bar chart proposes a count of rows for: its role is `category` or `boolean`, or it is a `foreign_key` with the secondary role `category`
+- `distinct_count` is from 3 to 6
 - `null_rate` is under 0.2
 - its most common value covers at most 90% of non-null rows
 - its least common value covers at least 2%
@@ -520,7 +526,8 @@ score = 0.50 + (0.04 if distinct_count <= 4 else 0) - 0.4 * max(0, null_rate - 0
 
 The null term is always zero under the rule above; it is written out so the formula matches core's if the rule is relaxed.
 
-- The most a pie scores is 0.54. Core's bar chart of a column with 3 to 30 values scores at least 0.70 before penalties, so the bar chart is always picked first, and the ranker's penalty for showing the same column then lowers the pie further.
+- The most a pie scores is 0.54. Core's bar chart of a column with 3 to 30 values scores at least 0.70 before penalties, and at least 0.60 after the penalty for a value that covers over 80% of rows, so the bar chart is always picked first, and the ranker's penalty for showing the same column then lowers the pie further.
+- Two values are not enough: core's bar chart of a two-value column scores 0.62, or 0.46 for a boolean, less 0.1 when one value dominates, which a pie at 0.54 could beat. Limiting the pie to core's bar chart columns keeps a bar chart of the same column in the suggestions.
 - The spec counts rows: `{"x": {"column": ..., "limit": 6, "other": true}, "y": {"aggregate": "count"}}`.
 - At most two candidates, best first, ties by column position.
 - Reason: `primary_fuel has 4 values; Solar makes up 41% of rows`.
