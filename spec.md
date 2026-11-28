@@ -78,7 +78,7 @@ datasette-charts-pie/
 ```
 
 - Created from the `simonw/datasette-plugin` cookiecutter with a static directory.
-- Dependency: `datasette-charts`, unpinned until a release with `SOURCE_CTE` and `ctx.helpers` is out (0.3a0 has neither). In development it comes from a checkout at `../datasette-charts`, through `[tool.uv.sources]`.
+- Dependency: `datasette-charts>=0.4a0`, the first release with `SOURCE_CTE` and `ctx.helpers`. In development it comes from a checkout at `../datasette-charts`, through `[tool.uv.sources]`.
 - Renderer URLs are `/-/static-plugins/datasette-charts-pie/pie.js` and so on. The renderers import `arcs.js` and `draw.js` with relative imports, which resolve against the same directory.
 
 ## 5. Registration and configuration
