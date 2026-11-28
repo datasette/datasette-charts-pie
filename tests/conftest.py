@@ -9,6 +9,15 @@ from datasette.app import Datasette
 # 400 plants: four fuels in uneven numbers, each with its own capacity
 FUELS = [("Solar", 160, 1.0), ("Hydro", 120, 5.0), ("Wind", 80, 2.0), ("Gas", 40, 10.0)]
 COUNTRIES = [(1, "France"), (2, "Spain"), (3, "Peru")]
+# Countries and cities, for sunbursts: France's cities rank the other way
+# round from the order they are listed in
+PLACES = [
+    ("UK", "London", 6), ("UK", "Leeds", 3), ("UK", "York", 1),
+    ("US", "Austin", 5), ("US", "Boston", 2),
+    ("France", "Paris", 1), ("France", "Lyon", 4),
+    ("Peru", "Lima", 2),
+    (None, "Nowhere", 1),
+]  # fmt: skip
 
 
 def build_database(path):
@@ -30,6 +39,7 @@ def build_database(path):
             id integer primary key, status text, seven text, dominant text,
             uniform text
         );
+        create table places (id integer primary key, country text, city text);
         """)
     conn.executemany("insert into countries values (?, ?)", COUNTRIES)
     plants = []
@@ -68,6 +78,10 @@ def build_database(path):
         uniform = "uvwx"[i % 4]
         cats.append((i + 1, status, seven, dominant, uniform))
     conn.executemany("insert into cats values (?, ?, ?, ?, ?)", cats)
+    conn.executemany(
+        "insert into places (country, city) values (?, ?)",
+        [(country, city) for country, city, n in PLACES for _ in range(n)],
+    )
     conn.commit()
     conn.close()
 

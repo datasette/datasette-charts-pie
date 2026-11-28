@@ -160,3 +160,64 @@ def test_layout_half_sweep():
     thumb = arcs("a.layout(208, 112, { thumbnail: true, sweep: 'half' })")
     assert thumb["radius"] == 98
     assert thumb["cy"] - thumb["radius"] == 112 - thumb["cy"]
+
+
+# --- Sunburst -------------------------------------------------------------------
+
+
+def test_nest_groups_runs_of_parents():
+    rows = [
+        {"parent": "UK", "parent_is_other": 0, "child": "London", "value": 6},
+        {"parent": "UK", "parent_is_other": 0, "child": None, "child_is_other": 1, "value": 4},
+        {"parent": None, "parent_is_other": 0, "child": "Nowhere", "value": 1},
+        {"parent": None, "parent_is_other": 1, "child": None, "value": 3},
+        {"parent": "US", "parent_is_other": 0, "child": "Austin", "value": 0},
+    ]
+    parents = arcs(f"a.nest({json.dumps(rows)})")
+    # A null parent and the "Other" parent are told apart; zero is left out
+    assert [(p["parent"], p["parent_is_other"], p["value"]) for p in parents] == [
+        ("UK", False, 10),
+        (None, False, 1),
+        (None, True, 3),
+    ]
+    assert [c["child"] for c in parents[0]["children"]] == ["London", None]
+
+
+def test_sunburst_children_fill_their_parent():
+    parents = arcs("""
+    a.sunburstAngles([
+      { value: 3, children: [{ value: 2 }, { value: 1 }] },
+      { value: 1, children: [{ value: 1 }] },
+    ])
+    """)
+    first, second = parents
+    assert first["start"] == 0
+    assert first["end"] == pytest.approx(0.75 * 2 * math.pi)
+    assert first["children"][0]["start"] == first["start"]
+    assert first["children"][-1]["end"] == pytest.approx(first["end"])
+    assert first["children"][0]["share"] == pytest.approx(0.5)
+    assert first["children"][0]["shareOfParent"] == pytest.approx(2 / 3)
+    assert second["children"][0]["end"] == pytest.approx(2 * math.pi)
+
+
+def test_tints_fade_by_rank_with_other_palest():
+    amounts = arcs("[0, 1, 2, 3].map((i) => a.tintAmount(i, 4)).concat([a.tintAmount(4, 4, true), a.tintAmount(0, 1)])")
+    *ranked, other, only = amounts
+    assert ranked == sorted(ranked) and len(set(ranked)) == 4
+    assert other > ranked[-1]
+    assert only == ranked[0]
+
+
+def test_radial_label():
+    ring = {"inner": 64, "outer": 100}
+    # Fits: a quarter of the ring, a label 30 wide in a ring 36 wide
+    place = arcs(f"a.radialLabel({{start: 0, end: Math.PI / 2}}, {json.dumps({**ring, 'width': 26})})")
+    assert math.hypot(place["x"], place["y"]) == pytest.approx(82)
+    assert place["rotate"] == pytest.approx(-45)
+    # On the left it is turned round so it is not upside down
+    left = arcs(f"a.radialLabel({{start: 1.4 * Math.PI, end: 1.6 * Math.PI}}, {json.dumps({**ring, 'width': 20})})")
+    assert left["rotate"] == pytest.approx(0)
+    # Too long for the ring, or a sector too thin for the text's height
+    assert arcs(f"a.radialLabel({{start: 0, end: 1}}, {json.dumps({**ring, 'width': 40})})") is None
+    assert arcs(f"a.radialLabel({{start: 0, end: 0.1}}, {json.dumps({**ring, 'width': 10})})") is None
+

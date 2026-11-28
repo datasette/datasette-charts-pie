@@ -65,6 +65,16 @@ export function textOn(fill, theme) {
   return choices.reduce((best, color) => (contrast(fill, color) > contrast(fill, best) ? color : best));
 }
 
+// A color mixed `amount` of the way from `a` to `b`, as rgb(): for tints
+// of a series color that fade toward the background
+export function mix(a, b, amount) {
+  const from = parseColor(a);
+  const to = parseColor(b);
+  if (!from || !to) return a;
+  const [r, g, bl] = from.map((c, i) => Math.round(c + (to[i] - c) * amount));
+  return `rgb(${r}, ${g}, ${bl})`;
+}
+
 // A color for each row: the series colors in order, "Other" in gray. The
 // color follows a slice's place in the chart, as on core's stacked bars.
 export function sliceColors(rows, theme, seriesColor) {

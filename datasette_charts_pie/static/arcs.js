@@ -195,3 +195,83 @@ export function layout(
   const svgHeight = Math.ceil(2 * (radius + pad));
   return { legend: "below", svgWidth: width, svgHeight, cx: width / 2, cy: svgHeight / 2, radius };
 }
+
+// --- Sunburst -----------------------------------------------------------------
+
+// The two rings, as shares of the radius
+export const INNER_RING = [0.28, 0.62];
+export const OUTER_RING = [0.64, 1];
+
+// Rows from SunburstChart.compile(), in order, grouped into parents: one
+// for each run of rows with the same parent. Each parent is {parent,
+// parent_is_other, parent_label, value, children}, and each child is its
+// row. Rows that are not above zero are left out.
+export function nest(rows) {
+  const parents = [];
+  let current = null;
+  for (const row of rows) {
+    if (!(typeof row.value === "number" && row.value > 0)) continue;
+    const isOther = !!row.parent_is_other;
+    if (!current || current.parent_is_other !== isOther || current.parent !== row.parent) {
+      current = { parent: row.parent, parent_is_other: isOther, parent_label: row.parent_label, value: 0, children: [] };
+      parents.push(current);
+    }
+    current.value += row.value;
+    current.children.push(row);
+  }
+  return parents;
+}
+
+// Angles for a sunburst: each parent's in proportion to its value, and its
+// children's within it. Returns the parents with {start, end, share} added,
+// and the same on each child, its share being of the whole.
+export function sunburstAngles(parents, sweep = { start: 0, end: TAU }) {
+  const angles = sliceAngles(
+    parents.map((p) => p.value),
+    sweep
+  );
+  return parents.map((parent, i) => {
+    const { start, end, share } = angles[i];
+    const inner = sliceAngles(
+      parent.children.map((c) => c.value),
+      { start, end }
+    );
+    const children = parent.children.map((child, j) => ({
+      ...child,
+      start: inner[j].start,
+      end: inner[j].end,
+      share: share * inner[j].share,
+      shareOfParent: inner[j].share,
+    }));
+    return { ...parent, start, end, share, children };
+  });
+}
+
+// How far a child's color is mixed toward the background: the largest
+// child is closest to its parent's color, and each one after it paler.
+// An "Other" child is the palest of all.
+export function tintAmount(rank, count, isOther = false) {
+  const [least, most] = [0.18, 0.62];
+  if (isOther) return 0.74;
+  if (count <= 1) return least;
+  return least + ((most - least) * rank) / (count - 1);
+}
+
+// A label written along the radius of a ring sector, reading outwards on
+// the right and inwards on the left, so it is never upside down. Returns
+// {x, y, rotate} for its middle, rotate in degrees, or null when the sector
+// is too thin for text `height` high or the ring too narrow for `width`.
+export function radialLabel({ start, end }, { inner, outer, width, height = 12, pad = 4 }) {
+  if (!(end > start)) return null;
+  const middle = (inner + outer) / 2;
+  if (width + 2 * pad > outer - inner) return null;
+  // The arc across the sector, where it is narrowest: at the ring's inside
+  if ((end - start) * inner < height + 2) return null;
+  const mid = (start + end) / 2;
+  const [x, y] = polar(mid, middle);
+  let rotate = (mid * 180) / Math.PI - 90;
+  if (Math.sin(mid) < 0) rotate += 180;
+  if (rotate > 180) rotate -= 360;
+  return { x, y, rotate };
+}
+
