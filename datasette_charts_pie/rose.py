@@ -82,15 +82,15 @@ class RoseChart(PieChartType):
     )
     js_file = "rose.js"
     icon = (
-        '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">'
-        '<path d="M12 12 12 2a10 10 0 0 1 7.07 2.93z"/>'
-        '<path d="M12 12l5-5a7.07 7.07 0 0 1 2.07 5z"/>'
-        '<path d="M12 12h8.5a8.5 8.5 0 0 1-2.49 6.01z"/>'
-        '<path d="M12 12l4 4a5.66 5.66 0 0 1-4 1.66z"/>'
-        '<path d="M12 12v7a7 7 0 0 1-4.95-2.05z"/>'
-        '<path d="M12 12l-3 3a4.24 4.24 0 0 1-1.24-3z"/>'
-        '<path d="M12 12H3a9 9 0 0 1 2.64-6.36z"/>'
-        '<path d="M12 12 7.76 7.76A6 6 0 0 1 12 6z"/></svg>'
+        '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="'
+        "M12 12L12.40 2.01A10 10 0 0 1 18.78 4.65z"
+        "M12 12L17.14 7.25A7 7 0 0 1 18.99 11.72z"
+        "M12 12L20.99 12.36A9 9 0 0 1 18.61 18.10z"
+        "M12 12L15.39 15.67A5 5 0 0 1 12.20 17.00z"
+        "M12 12L11.68 19.99A8 8 0 0 1 6.57 17.88z"
+        "M12 12L7.59 16.07A6 6 0 0 1 6.00 12.24z"
+        "M12 12L2.51 11.62A9.5 9.5 0 0 1 5.02 5.56z"
+        'M12 12L6.91 6.49A7.5 7.5 0 0 1 11.70 4.51z"/></svg>'
     )
     channels = [
         Channel(name="x", label="Date or time", roles=("temporal",)),
