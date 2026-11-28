@@ -5,7 +5,7 @@
 [![Tests](https://github.com/datasette/datasette-charts-pie/actions/workflows/test.yml/badge.svg)](https://github.com/datasette/datasette-charts-pie/actions/workflows/test.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](https://github.com/datasette/datasette-charts-pie/blob/main/LICENSE)
 
-Pie, donut, sunburst and rose charts for [datasette-charts](https://github.com/datasette/datasette-charts).
+Pie, donut, sunburst and rose charts for [datasette-charts](https://charts.datasette.io/).
 
 ## Installation
 
