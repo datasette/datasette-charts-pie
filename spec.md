@@ -50,7 +50,7 @@ It needs no changes to core. Section 13 lists changes to core that would make it
 | P4 | "Other" | Always on for `pie`, `donut` and `sunburst`. `other: false` in a spec is ignored | Dropping the small slices would make the rest look like the whole |
 | P5 | Slice limit | At most 8 slices plus "Other". A larger `limit` is clamped, not rejected | Core's `seriesColor()` has eight colors and draws everything after them in the "Other" gray. The builder's default `limit` is 10 and it carries `limit` over from the previous chart type, so rejecting 10 would break switching from a bar chart |
 | P6 | Channel names | `x`, `series` and `y`, as on `bar` and `stacked_bar` | The builder keeps a column when the new chart type has a channel of the same name, so a bar chart turns into a pie of the same data |
-| P7 | Rendering | D3's `arc` and `pie` from `ctx.d3`, drawn into the plugin's own `<svg>` | Observable Plot has no arc mark. `ctx.d3` is the full D3 7 bundle, so nothing is vendored |
+| P7 | Rendering | D3's `arc` from `ctx.d3`, drawn into the plugin's own `<svg>`, with angles from `arcs.js` | Observable Plot has no arc mark. `ctx.d3` is the full D3 7 bundle, so nothing is vendored |
 | P8 | Rose radius | Square-root scale from zero, so area is proportional to value | A linear radius makes a value twice as large look four times as large |
 | P9 | Rose categories | Time cycles only: the wedges come from a date column and a `cycle` option | A cycle has a fixed, complete set of wedges in a known order. Arbitrary categories in a circle are a bar chart that is harder to read |
 | P10 | Annotations | `text` notes only, on all four types | These charts have no x or y axis for lines, ranges or callouts to sit on |
@@ -108,7 +108,7 @@ This is the only setting.
 For `pie`, `donut` and `sunburst`, the value of a slice is `count(*)` or `sum(column)`.
 
 - A slice whose value is zero or null is left out.
-- If any group's value is negative, there is no whole to take shares of. The SQL reports how many groups are negative, and the renderer shows "A pie chart cannot show negative values: N of these are below zero" in place of the chart. The same rule applies to a rose (section 10.5).
+- If any group's value is negative, there is no whole to take shares of. The SQL reports how many groups are negative, and the renderer shows "A pie chart cannot show negative values: N of these are below zero" in place of the chart ("A donut chart" on a donut). The same rule applies to a rose (section 10.5).
 - A null category is a real slice, named "(null)" by core's `categoryName()`, as on a bar chart.
 
 ### 6.2 Limits
@@ -253,10 +253,10 @@ limit :chart_limit + 1
 `CompiledQuery.meta`:
 
 ```json
-{"x": "primary_fuel", "y": "Total capacity_mw", "limit": 6, "hole": true, "labels": "percent", "sweep": "full", "center": "total"}
+{"x": "primary_fuel", "y": "Total capacity_mw", "title": "Share of total capacity_mw by primary_fuel", "limit": 6, "hole": true, "labels": "percent", "sweep": "full", "center": "total"}
 ```
 
-`hole` is true for `donut`. Putting the options in `meta` with their defaults applied means the renderer never reads `spec.options`.
+`hole` is true for `donut`. `title` is for the `aria-label` (section 9.6): a renderer is not handed the chart's title. Putting the options in `meta` with their defaults applied means the renderer never reads `spec.options`.
 
 ### 7.5 Edge cases
 
@@ -364,13 +364,14 @@ limit 74
 - Donut hole: 58% of the radius.
 - Sunburst rings: 28% to 62% of the radius, and 64% to 100%.
 - `sweep: "half"`: the top half only, from 9 o'clock to 3 o'clock, with the legend below. A donut's total sits on the baseline.
+- At full size the radius is at most 190 pixels, so a half circle in a wide panel stays a sensible size.
 
 ### 9.3 Labels
 
 - `labels: "percent"` writes the share on or beside each slice, `"value"` writes `fmtCompact(value)`, and `"none"` writes nothing.
 - A label is written inside its slice when it fits, outside with a short leader when the slice is thinner than that but at least 4% of the whole, and not at all below 4%.
 - Shares are whole percents. A share under 0.5% is written "<1%". They are not adjusted to add up to 100.
-- Text is `theme.ink2`, or white or `theme.ink` inside a slice, whichever contrasts more with the slice's color.
+- Text is `theme.ink2`, or inside a slice whichever of white, `theme.ink` and `theme.surface` contrasts more with the slice's color. In the dark theme `ink` is light too, so `surface` is what gives dark text on the brighter slice colors.
 
 ### 9.4 Legend
 
@@ -530,7 +531,7 @@ The null term is always zero under the rule above; it is written out so the form
 - Two values are not enough: core's bar chart of a two-value column scores 0.62, or 0.46 for a boolean, less 0.1 when one value dominates, which a pie at 0.54 could beat. Limiting the pie to core's bar chart columns keeps a bar chart of the same column in the suggestions.
 - The spec counts rows: `{"x": {"column": ..., "limit": 6, "other": true}, "y": {"aggregate": "count"}}`.
 - At most two candidates, best first, ties by column position.
-- Reason: `primary_fuel has 4 values; Solar makes up 41% of rows`.
+- Reason: `primary_fuel has 4 values; Solar makes up 41% of rows`. The share is of all rows, nulls included, as the pie draws it; the 90% rule above is of non-null rows.
 - Signals: `distinct`, `null_rate`, `top_share`, `min_share`.
 
 A pie of a summed measure is never proposed: the profile cannot tell whether a column's values are parts of a meaningful whole.

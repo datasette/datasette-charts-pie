@@ -105,6 +105,8 @@ limit :chart_limit + 1"""
             meta={
                 "x": x["column"],
                 "y": value_title(y),
+                # For the chart's text alternative
+                "title": self.title(spec),
                 "limit": limit,
                 "hole": self.hole,
                 **self.all_options(spec),
@@ -148,6 +150,7 @@ class PieChart(PieBase):
             if column.null_rate >= MAX_NULL_RATE or not non_null:
                 continue
             counts = [count for _, count in top]
+            nulls = (column.type_counts or {}).get("null", 0)
             top_share = counts[0] / non_null
             min_share = min(counts) / non_null
             if top_share > MAX_TOP_SHARE or min_share < MIN_SMALLEST_SHARE:
@@ -173,11 +176,12 @@ class PieChart(PieBase):
                         }
                     ),
                     score=round(score, 4),
+                    # Of all rows, nulls included, as the pie shows them
                     reason="{} has {} values; {} makes up {}% of rows".format(
                         column.name,
                         distinct,
                         value_name(top[0][0]),
-                        round(top_share * 100),
+                        round(100 * counts[0] / (non_null + nulls)),
                     ),
                     signals={
                         "distinct": distinct,

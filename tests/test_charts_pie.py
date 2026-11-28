@@ -88,6 +88,7 @@ async def test_count_rows(ds):
     assert data["meta"] == {
         "x": "fuel",
         "y": "Rows",
+        "title": "Share of rows by fuel",
         "limit": 6,
         "hole": False,
         "labels": "percent",
@@ -112,6 +113,7 @@ async def test_sum_ties_broken_by_key(ds):
     assert data["meta"] == {
         "x": "fuel",
         "y": "Total capacity",
+        "title": "Share of total capacity by fuel",
         "limit": 6,
         "hole": True,
         "labels": "value",

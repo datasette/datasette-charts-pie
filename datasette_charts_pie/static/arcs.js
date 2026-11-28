@@ -1,0 +1,197 @@
+// Geometry and layout for circular charts. Pure functions, with no DOM
+// access, so they can be tested in node.
+//
+// Angles are in radians, as d3.arc() takes them: 0 is 12 o'clock and they
+// grow clockwise. Points are [x, y] from the center of the circle, with y
+// growing downwards as on the screen.
+
+export const TAU = 2 * Math.PI;
+// The donut's hole, as a share of its radius
+export const HOLE = 0.58;
+// Room left around the circle: for labels at full size, and on a thumbnail
+export const PAD = 28;
+export const THUMBNAIL_PAD = 6;
+// The legend goes beside the circle at this width and more, otherwise below
+export const LEGEND_RIGHT_MIN_WIDTH = 520;
+// Slices below this share of the whole get no label
+export const MIN_LABEL_SHARE = 0.04;
+// Between the circle and the legend beside it
+export const GAP = 24;
+
+// The angles a sweep covers: the whole circle, or the top half from
+// 9 o'clock to 3 o'clock
+export function sweepAngles(sweep) {
+  return sweep === "half" ? { start: -Math.PI / 2, end: Math.PI / 2 } : { start: 0, end: TAU };
+}
+
+// The point at an angle and a distance from the center
+export function polar(angle, radius) {
+  return [radius * Math.sin(angle), -radius * Math.cos(angle)];
+}
+
+// Start and end angles for each value, in order, so that each one's angle
+// is in proportion to its value. Values that are not above zero get no
+// angle. The angles always add up to the sweep, from start to end.
+export function sliceAngles(values, { start = 0, end = TAU } = {}) {
+  const sizes = values.map((value) => (typeof value === "number" && value > 0 ? value : 0));
+  const total = sizes.reduce((sum, value) => sum + value, 0);
+  let angle = start;
+  let running = 0;
+  return sizes.map((size) => {
+    const from = angle;
+    running += size;
+    // From the running total, so rounding cannot leave a gap at the end
+    angle = total ? start + ((end - start) * running) / total : start;
+    return { start: from, end: angle, share: total ? size / total : 0 };
+  });
+}
+
+// A share as a label: whole percents, and "<1%" for anything that would
+// round to zero. Shares are not adjusted to add up to 100.
+export function shareText(share) {
+  if (!(share > 0)) return "0%";
+  if (share < 0.005) return "<1%";
+  return `${Math.round(share * 100)}%`;
+}
+
+// Whether a point is inside a ring sector, `inset` pixels in from its edges
+export function inSector([x, y], { start, end, inner, outer }, inset = 0) {
+  const r = Math.hypot(x, y);
+  if (r < inner + inset || r > outer - inset) return false;
+  if (end - start >= TAU - 1e-9) return true;
+  // The point's angle, measured like a slice's, brought into range
+  let angle = Math.atan2(x, -y);
+  while (angle < start) angle += TAU;
+  while (angle >= start + TAU) angle -= TAU;
+  if (angle > end) return false;
+  // Far enough from both straight edges, if the slice is not too wide for
+  // that to mean anything
+  if (end - start > Math.PI) return true;
+  const distance = (edge) => Math.abs(x * Math.cos(edge) + y * Math.sin(edge));
+  return distance(start) >= inset && distance(end) >= inset;
+}
+
+// Whether a box w by h centred on a point is inside a ring sector
+export function boxInSector([x, y], w, h, sector, inset = 2) {
+  const corners = [
+    [x - w / 2, y - h / 2],
+    [x + w / 2, y - h / 2],
+    [x - w / 2, y + h / 2],
+    [x + w / 2, y + h / 2],
+  ];
+  return corners.every((corner) => inSector(corner, sector, inset));
+}
+
+// Where each slice's label goes. `slices` are [{start, end, share, width,
+// height}], width and height being the label's size in pixels. Returns, for
+// each slice, {mode: "inside" | "outside" | "none", x, y, anchor, leader},
+// with the label's middle at x, y from the center. An outside label is
+// written from x, y towards the outside, and `leader` is the line from the
+// slice to it.
+//
+// A label goes inside its slice when it fits, outside with a short leader
+// when the slice is too thin but at least minShare of the whole, and
+// nowhere otherwise. Outside labels on each side are moved apart so they
+// do not overlap, and kept above `bottom`, if it is given.
+export function labelPlan(slices, { radius, inner = 0, minShare = MIN_LABEL_SHARE, bottom = null } = {}) {
+  const middleRadius = inner > 0 ? (inner + radius) / 2 : radius * 0.62;
+  const plan = slices.map((slice) => {
+    const { start, end, share, width = 0, height = 0 } = slice;
+    if (!(share > 0) || !width) return { mode: "none" };
+    const sector = { start, end, inner, outer: radius };
+    const whole = end - start >= TAU - 1e-9;
+    const mid = (start + end) / 2;
+    // A pie of one slice has its label in the middle
+    const at = whole && !inner ? [0, 0] : polar(mid, middleRadius);
+    if (boxInSector(at, width, height, sector)) {
+      return { mode: "inside", x: at[0], y: at[1], anchor: "middle" };
+    }
+    if (share < minShare) return { mode: "none" };
+    const [ex, ey] = polar(mid, radius + 10);
+    const side = Math.sin(mid) < -1e-9 ? -1 : 1;
+    return { mode: "outside", side, mid, x: ex + side * 4, y: ey, width, height, anchor: side < 0 ? "end" : "start" };
+  });
+
+  // Move outside labels apart, one side at a time, top to bottom
+  for (const side of [-1, 1]) {
+    const placed = plan.filter((p) => p.mode === "outside" && p.side === side).sort((a, b) => a.y - b.y);
+    for (let i = 1; i < placed.length; i++) {
+      const previous = placed[i - 1];
+      const least = previous.y + (previous.height + placed[i].height) / 2 + 2;
+      if (placed[i].y < least) placed[i].y = least;
+    }
+    // Then back up from the bottom edge, keeping them apart
+    if (bottom !== null) {
+      let limit = bottom;
+      for (let i = placed.length - 1; i >= 0; i--) {
+        const p = placed[i];
+        if (p.y + p.height / 2 > limit) p.y = limit - p.height / 2;
+        limit = p.y - p.height / 2 - 2;
+      }
+    }
+  }
+  return plan.map((p) => {
+    if (p.mode !== "outside") return p;
+    const { mid, side, ...rest } = p;
+    return {
+      ...rest,
+      leader: [polar(mid, radius + 2), [p.x - side * 3, p.y]],
+    };
+  });
+}
+
+// Where the circle and the legend go. Returns {legend, svgWidth, svgHeight,
+// cx, cy, radius}: legend is "right", "below" or "none", and cx, cy is the
+// circle's center within an svg svgWidth by svgHeight.
+//
+// - a thumbnail: the circle only, as large as fits
+// - full size, at least 520 wide: the circle on the left, the legend right
+// - full size, narrower, or a half sweep: the circle on top, legend below
+//
+// `labelWidth` is the widest label that might go outside the circle: there
+// has to be room for it beside the circle, as well as for its leader.
+// `legendWidth` is how wide the legend beside the circle would be.
+export function layout(
+  width,
+  height,
+  { thumbnail = false, sweep = "full", legendWidth = 0, labelWidth = 0, maxRadius = Infinity } = {}
+) {
+  const half = sweep === "half";
+  const pad = thumbnail ? THUMBNAIL_PAD : PAD;
+  const padX = thumbnail ? pad : Math.max(pad, Math.ceil(labelWidth) + 18);
+  if (thumbnail) {
+    const radius = half
+      ? Math.max(1, Math.min(width / 2 - pad, height - 2 * pad))
+      : Math.max(1, Math.min(width, height) / 2 - pad);
+    return {
+      legend: "none",
+      svgWidth: width,
+      svgHeight: height,
+      cx: width / 2,
+      cy: half ? (height + radius) / 2 : height / 2,
+      radius,
+    };
+  }
+  if (half) {
+    // Room under the baseline, for labels beside the ends of the arc
+    const bottom = 12;
+    const radius = Math.max(20, Math.min(width / 2 - padX, height - pad - bottom, maxRadius));
+    return {
+      legend: "below",
+      svgWidth: width,
+      svgHeight: Math.ceil(pad + radius + bottom),
+      cx: width / 2,
+      cy: pad + radius,
+      radius,
+    };
+  }
+  if (width >= LEGEND_RIGHT_MIN_WIDTH) {
+    const room = width - legendWidth - GAP;
+    const radius = Math.max(20, Math.min(room / 2 - padX, height / 2 - pad, maxRadius));
+    const svgWidth = Math.ceil(2 * (radius + padX));
+    return { legend: "right", svgWidth, svgHeight: height, cx: svgWidth / 2, cy: height / 2, radius };
+  }
+  const radius = Math.max(20, Math.min(width / 2 - padX, height / 2 - pad, maxRadius));
+  const svgHeight = Math.ceil(2 * (radius + pad));
+  return { legend: "below", svgWidth: width, svgHeight, cx: width / 2, cy: svgHeight / 2, radius };
+}
