@@ -99,7 +99,10 @@ Each chart compiles to one SQL query that does all the counting and returns at m
 
 ## Suggestions
 
-Only `pie` and `rose` are suggested, and both score in the "plausible but unremarkable" band of core's rubric, below the bar and line charts of the same columns. A donut would duplicate the pie, and nothing in a table's profile says whether one column nests inside another, so neither of those is suggested.
+Only `pie` and `rose` are suggested, and both score in the "plausible but unremarkable" band of core's rubric, below the bar and line charts of the same columns. The other two are only built by hand:
+
+- `donut` would duplicate the pie: the same columns would show up twice in the row of suggestions.
+- `sunburst` is only worth suggesting when the outer column nests inside the inner one, such as city inside country, where each city belongs to one country. For two unrelated columns, such as country and payment method, every inner slice gets the same breakdown, and a stacked bar chart shows that better. Suggestions are worked out from a profile of each column on its own, which cannot tell the two cases apart.
 
 To turn suggestions off, so that these charts are only built by hand:
 
